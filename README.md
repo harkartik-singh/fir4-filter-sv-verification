@@ -98,16 +98,71 @@ The checkers were themselves checked: deliberately introducing a wrong coefficie
 
 ![Random waveform](docs/images/waveform_random.png)
 
+## UVM testbench
+
+The same verification plan rebuilt with UVM 1.2, in `uvm/`. It reuses the interface (`fir4_if`), the assertions (`fir4_sva`) and the design, and maps each part of the class-based testbench onto the UVM equivalent.
+
+```mermaid
+flowchart LR
+    subgraph TEST["uvm_test (fir4_random_test)"]
+      subgraph ENV["fir4_env"]
+        subgraph AG["fir4_agent"]
+          SQR["sequencer"] --> DRV["driver"]
+          MON["monitor"]
+        end
+        SB["scoreboard<br/>+ reference model"]
+        COV["coverage<br/>(uvm_subscriber)"]
+      end
+    end
+    SEQ["sequences<br/>directed + random"] -.-> SQR
+    DRV --> DUT["fir4 DUT"]
+    DUT --> MON
+    MON -->|analysis port| SB
+    MON -->|analysis port| COV
+```
+
+| Class-based testbench | UVM testbench |
+|---|---|
+| `fir4_txn` | `fir4_seq_item` (`uvm_sequence_item`) |
+| generator | `fir4_directed_seq`, `fir4_random_seq` (`uvm_sequence`) |
+| mailbox | `uvm_sequencer` + `seq_item_port` |
+| driver / monitor | `fir4_driver` (`uvm_driver`), `fir4_monitor` (`uvm_monitor`) |
+| monitor → scoreboard mailbox | `uvm_analysis_port` broadcast to scoreboard and coverage |
+| environment class | `fir4_env` (`uvm_env`) with `fir4_agent` (`uvm_agent`) |
+| `+N` plusarg | tests chosen with `+UVM_TESTNAME`, virtual interface passed via `uvm_config_db` |
+
+Tests: `fir4_directed_test` (directed sequences only) and `fir4_random_test` (directed + 2000 random, the default).
+
+**UVM results**
+
+| Metric | Result |
+|---|---|
+| Cycles checked | 2042 |
+| Outputs checked | 1681 (cycles with valid_out = 1) |
+| Scoreboard mismatches | 0 |
+| UVM_WARNING / UVM_ERROR / UVM_FATAL | 0 / 0 / 0 |
+| Functional coverage (input / output / control) | 100% / 100% / 100% |
+| Result | **PASS** (Siemens Questa 2025.2, UVM 1.2) |
+
+![UVM run summary](docs/images/uvm_summary.png)
+
+![UVM topology](docs/images/uvm_topology.png)
+
 ## Repository layout
 
 ```
 rtl/             fir4.vhd           the design (VHDL)
                  fir4.sv            cycle-identical SystemVerilog port, for single-language simulators
-tb/              fir4_if.sv, fir4_tb_pkg.sv, fir4_sva.sv, tb_top.sv
+tb/              fir4_if.sv, fir4_tb_pkg.sv, fir4_sva.sv, tb_top.sv   class-based testbench
+uvm/             fir4_seq_item.sv, fir4_sequences.sv, fir4_agent.sv,
+                 fir4_scoreboard.sv, fir4_coverage.sv, fir4_env.sv,
+                 fir4_tests.sv, fir4_uvm_pkg.sv, tb_top_uvm.sv      UVM testbench
                  fir4_tb.vhd        original directed VHDL testbench (impulse + step)
 sim/             run.do             Questa/ModelSim: VHDL design + SV testbench
+                 run_uvm.do         Questa: VHDL design + UVM testbench
                  run_ghdl.sh        GHDL: directed VHDL testbench
-eda_playground/  design.sv, testbench.sv   two-file version for EDA Playground
+eda_playground/      design.sv, testbench.sv   class-based testbench for EDA Playground
+eda_playground_uvm/  design.sv, testbench.sv   UVM testbench for EDA Playground
 docs/images/     waveform and coverage screenshots
 ```
 
@@ -118,10 +173,13 @@ docs/images/     waveform and coverage screenshots
 2. Paste `eda_playground/testbench.sv` into the left pane and `eda_playground/design.sv` into the right pane.
 3. Tick *Open EPWave after run*, then click **Run**. The summary at the end of the log shows pass/fail and coverage.
 
+**UVM on EDA Playground:** same steps with the files in `eda_playground_uvm/`, plus select **UVM 1.2** under *Libraries*. Choose a test by adding `+UVM_TESTNAME=fir4_directed_test` to *Run Options*.
+
 **Questa / ModelSim (full version, mixed language)**
 ```
 cd sim
-vsim -c -do run.do
+vsim -c -do run.do       # class-based testbench
+vsim -c -do run_uvm.do   # UVM testbench
 ```
 
 **GHDL (free, Linux/WSL)**, directed VHDL testbench only
@@ -133,7 +191,6 @@ Note: the free ModelSim-Altera / Questa Starter editions that ship with Quartus 
 
 ## Next steps
 
-- Port the environment to UVM (agent, sequencer, sequences, scoreboard, coverage collector)
 - Parameterize the tap count and coefficients
 - A pipelined variant compared for Fmax and resource use
 
