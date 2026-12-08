@@ -1,0 +1,28 @@
+# ModelSim / Questa
+work/
+transcript
+*.wlf
+vsim.wlf
+modelsim.ini
+*.vstf
+*.ucdb
+
+# Quartus
+db/
+incremental_db/
+output_files/
+simulation/
+*.qws
+*.rpt
+*.summary
+*.smsg
+*.done
+*.sld
+
+# Waveforms
+*.vcd
+*.cf
+
+# OS
+.DS_Store
+Thumbs.db
